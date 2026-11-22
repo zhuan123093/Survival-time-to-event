@@ -1,54 +1,82 @@
-# Summarize simulation results or compare them with the saved summary.
-options(stringsAsFactors=FALSE)
-invisible(try(suppressWarnings(Sys.setlocale('LC_ALL','Chinese (Simplified)_China.utf8')),silent=TRUE))
-script<-sub('^--file=','',commandArgs()[grepl('^--file=',commandArgs())][1])
-root<-normalizePath(file.path(dirname(script),'..'),winslash='/')
-data_dir<-file.path(root,'results')
-dest<-data_dir
-mode<-if('--collect'%in%commandArgs(TRUE))'collect'else'verify'
-groups<-read.csv(file.path(root,'code/settings.csv'))
-saved_path<-file.path(data_dir,'summary.csv')
-methods<-c('lr','ols','dof','loo','cloo','ploo','oracle');rows<-list();component_rows<-list()
-for(i in seq_len(nrow(groups))) {
-  x<-readRDS(file.path(data_dir,'raw',paste0(groups$id[i],'.rds')))
-  g<-x$group;n<-g$n;B<-dim(x$raw)[1]
-  for(p in dimnames(x$raw)[[2]])for(m in methods) {
-    u<-x$raw[,p,paste0('u_',m)];v<-x$raw[,p,paste0('v_',m)]
-    ok<-is.finite(u)&is.finite(v)&v>0;fu<-is.finite(u);fv<-is.finite(v)
-    z<-sqrt(n)*u[ok]/sqrt(v[ok]);nn<-length(z);rate<-mean(z<qnorm(.025));cv<-qnorm(.975)
-    den<-1+cv^2/nn;mid<-(rate+cv^2/(2*nn))/den;half<-cv*sqrt(rate*(1-rate)/nn+cv^2/(4*nn^2))/den
-    rows[[length(rows)+1L]]<-data.frame(group=groups$id[i],n=n,design=g$design,scope=g$scope,ratio=g$ratio,experiment=g$experiment,p=as.integer(p),method=m,
-      B=B,valid=nn,invalid=B-nn,nonpositive_v=sum(fv&v<=0),nonfinite_v=sum(!fv),nonfinite_u=sum(!fu),rejects=sum(z<qnorm(.025)),
-      rate=rate,mcse=sqrt(rate*(1-rate)/nn),wilson_lower=mid-half,wilson_upper=mid+half,
-      mean_rootn_u=sqrt(n)*mean(u[fu]),empirical_v=n*var(u[fu]),mean_v=mean(v[fv]),mean_v_ratio=mean(v[fv])/(n*var(u[fu])),
-      median_v=median(v[fv]),q99_v=unname(quantile(v[fv],.99)),min_v=min(v[fv]),max_v=max(v[fv]),z_sd=sd(z))
-    if(m%in%c('cloo','ploo','oracle') && !is.null(x$pooled_components)) {
-      cp<-x$pooled_components[,p,m,]
-      stopifnot(max(abs(v-cp[,'I']-cp[,'II']-cp[,'between']))<1e-10)
-      component_rows[[length(component_rows)+1L]]<-data.frame(group=groups$id[i],p=as.integer(p),method=m,
-        mean_I=mean(cp[,'I']),mean_II=mean(cp[,'II']),mean_between=mean(cp[,'between']),min_I=min(cp[,'I']),min_II=min(cp[,'II']))
-    }
-  }
+# Calculate rejection rates and HR interval summaries from the saved replicates.
+options(digits = 17)
+script <- sub("^--file=", "", grep("^--file=", commandArgs(), value = TRUE)[1L])
+root <- file.path(dirname(script), "..")
+source(file.path(root, "code", "experiment.R"))
+groups <- read.csv(file.path(root, "code", "settings.csv"))
+result_dir <- file.path(root, "results")
+output <- grep("^--output=", commandArgs(TRUE), value = TRUE)
+if (length(output)) result_dir <- sub("^--output=", "", output[1L])
+collect <- "--collect" %in% commandArgs(TRUE)
+critical <- qnorm(.975)
+cutoff <- qnorm(.025)
+
+logrank_summary <- function(raw, p, method, n) {
+    u <- raw[, p, paste0("u_", method)]
+    v <- raw[, p, paste0("v_", method)]
+    z <- raw[, p, paste0("z_", method)]
+    valid <- is.finite(u) & is.finite(v) & v > 0
+    stopifnot(identical(valid, is.finite(z)),
+              all(abs(z[valid] - sqrt(n) * u[valid] / sqrt(v[valid])) < 1e-12))
+    rejects <- sum(z[valid] < cutoff)
+    data.frame(valid = sum(valid), invalid = length(z) - sum(valid),
+               rejects, rate = rejects / sum(valid))
 }
-actual<-do.call(rbind,rows);stopifnot(nrow(actual)==700L)
-if(mode=='collect') {
-  write.csv(actual,saved_path,row.names=FALSE)
-  if(length(component_rows))write.csv(do.call(rbind,component_rows),file.path(dest,'pooled_variance_components.csv'),row.names=FALSE)
-  cat('COLLECTED',nrow(actual),'method settings.\n')
-}else {
-  saved<-read.csv(saved_path)
-key<-function(x)paste(x$group,x$p,x$method,sep='|')
-stopifnot(!anyDuplicated(key(actual)),setequal(key(actual),key(saved)))
-actual<-actual[match(key(saved),key(actual)),names(saved)]
-checks<-lapply(names(saved),function(nm) {
-  a<-actual[[nm]];b<-saved[[nm]]
-  if(is.numeric(b)) {
-    stopifnot(identical(is.na(a),is.na(b)),identical(is.finite(a),is.finite(b)))
-    k<-is.finite(b);err<-if(any(k))max(abs(a[k]-b[k])/(1+abs(b[k])))else 0
-    stopifnot(err<1e-12)
-  }else {stopifnot(identical(as.character(a),as.character(b)));err<-0}
-  data.frame(column=nm,max_relative_error=err,passed=TRUE)
-})
-  write.csv(do.call(rbind,checks),file.path(dest,'summary_check.csv'),row.names=FALSE)
-  cat('PASS: 24 raw files, 700 settings, every summary column matches.\n')
+
+interval_summary <- function(raw, p, method, truth) {
+    theta <- raw[, p, method, "theta"]
+    se <- raw[, p, method, "se"]
+    valid <- is.finite(theta) & is.finite(se) & se > 0
+    lower <- theta[valid] - critical * se[valid]
+    upper <- theta[valid] + critical * se[valid]
+    covered <- sum(lower <= truth & truth <= upper)
+    data.frame(valid = sum(valid), invalid = length(theta) - sum(valid),
+               covered, coverage = covered / sum(valid), expected_length = mean(exp(upper) - exp(lower)))
+}
+
+rejections <- intervals <- studentization <- list()
+for (i in seq_len(nrow(groups))) {
+    g <- groups[i, ]
+    x <- readRDS(file.path(result_dir, "raw", paste0(g$id, ".rds")))
+    raw <- x$raw
+    stopifnot(identical(x$trials, seq_len(nrow(raw))),
+              identical(as.integer(dimnames(raw)[[2L]]), dimensions(g)))
+    for (p in dimnames(raw)[[2L]]) {
+        for (method in setting_methods(g)) {
+            key <- data.frame(group = g$id, n = g$n, design = g$design, scope = g$scope,
+                              ratio = g$ratio, experiment = g$experiment, p = as.integer(p),
+                              method, B = nrow(raw))
+            if (g$analysis == "logrank") {
+                rejections[[length(rejections) + 1L]] <- cbind(key, logrank_summary(raw, p, method, g$n))
+            } else {
+                intervals[[length(intervals) + 1L]] <- cbind(key, interval_summary(raw, p, method, g$logHR))
+            }
+        }
+        if (g$analysis == "logrank" && g$design == "CRE" &&
+            g$experiment == "normal" && g$n == 100L) {
+            u <- sqrt(g$n) * raw[, p, "u_ols"]
+            v <- raw[, p, "v_ploo"]
+            valid <- is.finite(u) & is.finite(v) & v > 0
+            empirical_v <- var(u[is.finite(u)])
+            studentization[[length(studentization) + 1L]] <- data.frame(
+                group = g$id, ratio = g$ratio, scope = g$scope, p = as.integer(p),
+                empirical_variance = empirical_v,
+                ols = logrank_summary(raw, p, "ols", g$n)$rate,
+                ols_with_ploo = mean(u[valid] / sqrt(v[valid]) < cutoff),
+                ols_with_empirical = mean(u[is.finite(u)] / sqrt(empirical_v) < cutoff),
+                ploo = logrank_summary(raw, p, "ploo", g$n)$rate)
+        }
+    }
+}
+
+results <- list(summary = rejections, cox_summary = intervals, studentization = studentization)
+for (name in names(results)) {
+    values <- do.call(rbind, results[[name]])
+    path <- file.path(result_dir, paste0(name, ".csv"))
+    if (collect) {
+        write.csv(values, path, row.names = FALSE)
+    } else {
+        stopifnot(isTRUE(all.equal(values, read.csv(path), tolerance = 1e-13)))
+    }
+    cat(name, nrow(values), if (collect) "rows saved\n" else "rows verified\n")
 }

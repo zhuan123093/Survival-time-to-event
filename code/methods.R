@@ -185,29 +185,3 @@ pooled_fit <- function(X, A, O0, O1, vlr, stratum = 1L, CAR = FALSE,
     }
     out
 }
-
-pooled_grid <- function(d, ps, methods = c('cloo', 'ploo', 'oracle')) {
-    n <- length(d$A); ans <- array(0, c(length(ps), length(methods), 2),
-        dimnames = list(as.character(ps), methods, c('u', 'v')))
-    components <- array(0, c(length(ps), length(methods), 3),
-        dimnames = list(as.character(ps), methods, c('I', 'II', 'between')))
-    means <- weights <- numeric()
-    for (k in unique(as.integer(d$stratum))) {
-        ii <- which(as.integer(d$stratum) == k); m <- length(ii); A <- d$A[ii]; q <- mean(A)
-        der <- compute_derived_outcomes(d$time[ii], d$status[ii], A)
-        means <- c(means, q * mean(der$O1[A == 1]) - (1 - q) * mean(der$O0[A == 0]))
-        weights <- c(weights, m/n)
-        Xc <- scale(d$X[ii, seq_len(max(ps)), drop = FALSE], TRUE, FALSE)
-        for (j in seq_along(ps)) {
-            fit <- pooled_fit(Xc[, seq_len(ps[j]), drop = FALSE], A, der$O0, der$O1,
-                der$information/m, k, length(unique(d$stratum)) > 1L, methods)
-            ans[j, , ] <- ans[j, , ] + m/n * fit[, c('u', 'v')]
-            components[j, , c('I', 'II')] <- components[j, , c('I', 'II')] + m/n * fit[, c('I', 'II')]
-        }
-    }
-    between <- sum(weights * (means - sum(weights * means))^2)
-    ans[, , 'v'] <- ans[, , 'v'] + between
-    components[, , 'between'] <- between
-    list(parts = ans, components = components, between = between)
-}
-
