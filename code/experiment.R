@@ -91,13 +91,17 @@ fit_logrank_methods <- function(d, ps, methods, stratified) {
         loo <- loo_fit(cbind(intercept, X), d$A, der$O0, der$O1, ps + ncol(intercept))
     }
     pooled_methods <- intersect(c("cloo", "ploo"), methods)
+    test_ols <- "ols" %in% methods
+    test_dof <- "dof" %in% methods
+    stratum <- if (stratified) d$stratum else NULL
     rows <- lapply(seq_along(ps), function(j) {
         cols <- seq_len(ps[j])
         fits <- list(lr = lr)
-        if (any(c("ols", "dof") %in% methods)) {
-            robin <- shared_robin(d$X[, cols, drop = FALSE], d$A, der$O0, der$O1, der,
-                                  if (stratified) d$stratum else NULL)
-            fits$ols <- robin[c("u_ols", "v_ols")]
+        if (test_ols) {
+            fits$ols <- fit_robincar_logrank(d$X[, cols, drop = FALSE], d$A, d$time, d$status, stratum)
+        }
+        if (test_dof) {
+            robin <- shared_robin(d$X[, cols, drop = FALSE], d$A, der$O0, der$O1, der, stratum)
             fits$dof <- robin[c("u_dof", "v_dof")]
         }
         if ("loo" %in% methods) fits$loo <- loo[j, ]

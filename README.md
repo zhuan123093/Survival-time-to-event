@@ -29,7 +29,7 @@ The methods are the standard log-rank test (lr), ordinary least squares adjustme
 
 ## Reproduce the results
 
-Run these commands from the repository root. R uses the survival and MASS packages. Python uses NumPy, pandas, and Matplotlib.
+Run these commands from the repository root. R uses the survival and MASS packages. The OLS log-rank benchmark calls `RobinCar2::robin_surv()` and was verified with RobinCar2 0.2.3.9000. Python uses NumPy, pandas, and Matplotlib.
 
 ~~~sh
 # Recompute the summaries and check them against the saved CSVs.

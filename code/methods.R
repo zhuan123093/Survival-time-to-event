@@ -68,6 +68,36 @@ shared_robin <- function(X, A, O0, O1, der, stratum = NULL) {
     }, error = function(e) empty)
 }
 
+# YE log-rank test through the public RobinCar2 interface.
+fit_robincar_logrank <- function(X, A, time, status, stratum = NULL) {
+    if (!requireNamespace("RobinCar2", quietly = TRUE)) {
+        stop("The RobinCar2 log-rank fit requires the RobinCar2 package.")
+    }
+    covariates <- paste0("x", seq_len(ncol(X)))
+    data <- data.frame(a = factor(A, levels = 0:1), time = time, status = status, X)
+    names(data)[seq_along(covariates) + 3L] <- covariates
+    terms <- covariates
+    if (!is.null(stratum)) {
+        data$stratum <- stratum
+        terms <- c("strata(stratum)", terms)
+    }
+    outcome <- reformulate(terms, response = "survival::Surv(time, status)")
+    tryCatch({
+        fit <- withCallingHandlers(
+            RobinCar2::robin_surv(outcome, data = data, treatment = a ~ sr(1),
+                                  contrast = "none"),
+            warning = function(w) {
+                # RobinCar2 also takes a square root when the test variance is negative.
+                if (identical(conditionMessage(w), "NaNs produced")) invokeRestart("muffleWarning")
+            }
+        )
+        c(u = as.numeric(fit$test_score), v = as.numeric(fit$test_sigma_l2))
+    }, error = function(e) {
+        if (!identical(conditionMessage(e), "singular fit encountered")) stop(e)
+        c(u = NA_real_, v = NA_real_)
+    })
+}
+
 # Moore-Penrose convention for the centered pooled design.
 
 mf_inverse <- function(X) {
