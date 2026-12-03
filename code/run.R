@@ -20,19 +20,26 @@ if (job != 0L) groups <- groups[groups$job == job, ]
 stopifnot(nrow(groups) > 0L)
 results <- file.path(root, "results")
 output <- arg("output", results)
-seeds <- read.csv(file.path(root, "code", "subgroup_seeds.csv"))$seed
+seeds <- read.csv(file.path(root, "code", "subgroup_seeds.csv"))
 
 for (i in seq_len(nrow(groups))) {
     g <- as.list(groups[i, ])
-    if (g$experiment == "subgroup") g$seeds <- seeds
+    if (g$experiment == "subgroup") g$seeds <- seeds[[paste0("seed_", g$master_seed)]]
     name <- paste0(g$id, ".rds")
     if (mode == "replay") {
         saved <- readRDS(file.path(results, "raw", name))
         trials <- unique(c(1L, min(37L, length(saved$trials)), length(saved$trials)))
+        if (g$experiment == "subgroup") stopifnot(identical(saved$seeds, g$seeds[saved$trials]))
         if (g$design == "BRE" && g$ratio == "2to1") {
-            # Exercise deletions in small treatment arms, including rank-deficient fits.
             trials <- unique(c(trials, which.max(abs(saved$raw[, "25", "u_loo"])),
                                which.max(saved$raw[, "25", "v_loo"])))
+        }
+        if (g$analysis == "cox" && is.finite(g$interval_length_limit)) {
+            z <- qnorm(.975)
+            theta <- saved$raw[, "25", "loo", "theta"]
+            se <- saved$raw[, "25", "loo", "se"]
+            width <- exp(theta + z * se) - exp(theta - z * se)
+            trials <- unique(c(trials, which(!is.finite(width) | width > g$interval_length_limit)))
         }
         error <- 0
         for (b in trials) {
@@ -47,7 +54,6 @@ for (i in seq_len(nrow(groups))) {
             delta <- abs(actual - reference) / (1 + abs(reference))
             tolerance <- array(1e-8, dim(actual), dimnames(actual))
             if (g$design == "BRE" && g$ratio == "2to1") {
-                # Allow roundoff when a deletion leaves a nearly singular arm fit.
                 tolerance[, c("u_loo", "v_loo", "z_loo")] <- 2e-7
             }
             if (any(delta[comparison] >= tolerance[comparison])) {
@@ -64,8 +70,9 @@ for (i in seq_len(nrow(groups))) {
         path <- file.path(directory, name)
         if (file.exists(path)) {
             previous <- readRDS(path)
-            if (!identical(previous$trials, seq_len(B))) {
-                stop("Existing output uses a different replicate count. Choose another --output directory.")
+            if (!identical(previous$trials, seq_len(B)) ||
+                (g$experiment == "subgroup" && !identical(previous$seeds, g$seeds[seq_len(B)]))) {
+                stop("Existing output uses a different replicate count or seed stream. Choose another --output directory.")
             }
             cat(g$id, "already saved\n")
             next
@@ -83,7 +90,9 @@ for (i in seq_len(nrow(groups))) {
             }
         }
         pending <- tempfile(tmpdir = directory)
-        saveRDS(list(trials = seq_len(B), raw = raw), pending, compress = "xz")
+        saved <- list(trials = seq_len(B), raw = raw)
+        if (g$experiment == "subgroup") saved$seeds <- g$seeds[saved$trials]
+        saveRDS(saved, pending, compress = "xz")
         stopifnot(file.rename(pending, path))
     }
 }

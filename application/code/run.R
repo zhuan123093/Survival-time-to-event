@@ -1,4 +1,4 @@
-# Reproduce the ACTG175 Z3 application with three baseline adjustment sets.
+# Reproduce both ACTG175 analyses.
 options(stringsAsFactors = FALSE, digits = 16)
 invisible(try(suppressWarnings(Sys.setlocale('LC_ALL', 'Chinese (Simplified)_China.utf8')), silent = TRUE))
 suppressPackageStartupMessages(library(survival))
@@ -10,7 +10,9 @@ arg <- function(name, default) {
 }
 out <- arg('output', file.path(root, 'application/results'))
 dir.create(out, recursive = TRUE, showWarnings = FALSE)
-for (file in c('data.R', 'methods.R', 'loo.R', 'cox.R')) source(file.path(root, 'code', file))
+for (file in c('data.R', 'methods.R', 'loo.R', 'cox.R', 'experiment.R')) {
+    source(file.path(root, 'code', file))
+}
 
 raw <- read.table(file.path(root, 'application/data/ACTG175.txt'), header = TRUE)
 selected <- raw$arms %in% c(0, 3) & raw$strat == 3
@@ -147,3 +149,5 @@ write.csv(hr, file.path(out, "hr_intervals.csv"), row.names = FALSE)
 hr[, c("HR", "lower", "upper")] <- lapply(hr[, c("HR", "lower", "upper")], sprintf,
                                          fmt = "%.3f")
 write.csv(hr, file.path(out, "hr_table.csv"), row.names = FALSE)
+
+source(file.path(root, 'application/code/female.R'), local = new.env())

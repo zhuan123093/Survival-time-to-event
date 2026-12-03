@@ -8,8 +8,13 @@ figure,fig:cox-hr-n100,results/plot_data/cox_HR_intervals_appendix.csv,results/f
 table,tab:main,results/tables/main.csv,,,results/raw/cox_subgroup_1to1_H0.rds;results/raw/subgroup_1to1_H0.rds;results/raw/subgroup_1to1_H1.rds,code/run.R,code/tables.py
 table,tab:simulation-cre,results/tables/simulation-cre.csv,,,results/raw/n100_CRE_1to1_H0.rds;results/raw/n100_CRE_1to1_H1.rds;results/raw/n100_CRE_2to1_H0.rds;results/raw/n100_CRE_2to1_H1.rds,code/run.R,code/tables.py
 table,tab:simulation-car,results/tables/simulation-car.csv,,,results/raw/n150_CAR_1to1_H0.rds;results/raw/n150_CAR_1to1_H1.rds;results/raw/n150_CAR_2to1_H0.rds;results/raw/n150_CAR_2to1_H1.rds,code/run.R,code/tables.py
-table,tab:actg175-application,application/results/table.csv,,,application/data/ACTG175.txt,application/code/run.R,application/code/run.R
-table,tab:actg175-cox-hr,application/results/hr_table.csv,,,application/data/ACTG175.txt,application/code/run.R,application/code/run.R
+table,tab:actg175-z3-appendix (a),application/results/table.csv,,,application/data/ACTG175.txt,application/code/run.R,application/code/run.R
+table,tab:actg175-z3-appendix (b),application/results/hr_table.csv,,,application/data/ACTG175.txt,application/code/run.R,application/code/run.R
 table,tab:ols-ploo-studentization,results/tables/ols-ploo-studentization.csv,,,results/raw/n100_CRE_1to1_H0.rds;results/raw/n100_CRE_1to1_H1.rds;results/raw/n100_CRE_2to1_H0.rds;results/raw/n100_CRE_2to1_H1.rds,code/run.R,code/tables.py
 table,tab:cox-hr-p25,results/tables/cox-hr-p25.csv,,,results/raw/cox_n100_CRE_1to1_H1.rds;results/raw/cox_n100_CRE_2to1_H1.rds;results/raw/cox_n200_CRE_1to1_H1.rds;results/raw/cox_n200_CRE_2to1_H1.rds;results/raw/cox_n500_CRE_1to1_H1.rds;results/raw/cox_n500_CRE_2to1_H1.rds,code/run.R,code/tables.py
 table,tab:balanced-cre-preview,results/tables/balanced-cre-preview.csv,,,results/raw/cox_n100_CRE_1to1_H1.rds;results/raw/n100_CRE_1to1_H0.rds;results/raw/n100_CRE_1to1_H1.rds,code/run.R,code/tables.py
+figure,fig:setting1-survival,results/plot_data/counterfactual_survival_n50000.csv,results/figures/counterfactual_survival_n50000.pdf,results/figures/counterfactual_survival_n50000.png,code/subgroup_seeds.csv,code/survival_curves.R,code/plot.py
+table,tab:main-2to1,results/tables/main-2to1.csv,,,results/raw/cox_subgroup_2to1_H0.rds;results/raw/subgroup_2to1_H0.rds;results/raw/subgroup_2to1_H1.rds,code/run.R,code/tables.py
+table,tab:setting1-stratified,results/tables/setting1-stratified.csv,,,results/raw/subgroup_stratified_1to1_H0.rds;results/raw/subgroup_stratified_1to1_H1.rds;results/raw/subgroup_stratified_2to1_H0.rds;results/raw/subgroup_stratified_2to1_H1.rds,code/run.R,code/tables.py
+table,tab:actg175-female-logrank,application/results/female_logrank.csv,,,application/data/ACTG175.txt,application/code/run.R,application/code/run.R
+table,tab:actg175-female-hr,application/results/female_hr.csv,,,application/data/ACTG175.txt,application/code/run.R,application/code/run.R

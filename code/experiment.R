@@ -10,15 +10,26 @@ generate_data <- function(trial, g) {
         seed <- g$seeds[[trial]]
         set.seed(seed)
         subgroup <- rbinom(n, 1L, .5)
-        X <- matrix(rnorm(n * 4L), n, 4L)
-        error <- rnorm(n)
-        A <- sample(rep(0:1, c(n - n1, n1)))
-        entry <- runif(n, 0, 6)
-        X <- cbind(X, matrix(rnorm(n * 21L), n, 21L))
+        if (g$design == "CAR") {
+            stratum <- factor(rep(1:3, each = n %/% 3L))
+            X <- matrix(rnorm(n * 25L), n, 25L)
+            X[, 1L] <- qnorm((as.integer(stratum) - 1L + runif(n)) / 3)
+            error <- rnorm(n)
+            size <- n %/% 3L
+            treated <- ceiling(size * g$allocation)
+            assignment <- rep(0:1, c(size - treated, treated))
+            A <- unlist(lapply(levels(stratum), function(s) sample(assignment)), use.names = FALSE)
+            entry <- runif(n, 0, 6)
+        } else {
+            X <- matrix(rnorm(n * 4L), n, 4L)
+            error <- rnorm(n)
+            A <- sample(rep(0:1, c(n - n1, n1)))
+            entry <- runif(n, 0, 6)
+            X <- cbind(X, matrix(rnorm(n * 21L), n, 21L))
+        }
         Z <- (.4 * rowSums(X[, 1:15, drop = FALSE]) + error) / sqrt(3.4)
         base_time <- -pnorm(Z, log.p = TRUE) / (log(2) / 12)
-        event_time <- base_time * exp(-1.5 * subgroup - 1.5 * A +
-                                     3 * A * subgroup - g$logHR * A)
+        event_time <- base_time * exp(-g$subgroup_effect * abs(subgroup - A) - g$logHR * A)
         X <- cbind(subgroup = 2 * subgroup - 1, X)
     } else if (g$design == "CAR") {
         seed <- 3090517L + allocation_offset / 2L + trial
@@ -67,7 +78,8 @@ generate_data <- function(trial, g) {
     c(list(X = X, A = A, stratum = stratum, seed = seed), observed)
 }
 
-fit_logrank_methods <- function(d, ps, methods, stratified) {
+fit_logrank_methods <- function(d, ps, methods, stratified, subgroup = FALSE,
+                                ols_from_package = !subgroup) {
     n <- length(d$A)
     if (stratified) {
         der <- compute_stratified_derived_outcomes(d$time, d$status, d$A, d$stratum)
@@ -78,7 +90,8 @@ fit_logrank_methods <- function(d, ps, methods, stratified) {
             X[index, ] <- scale(X[index, , drop = FALSE], TRUE, FALSE)
         }
         intercept <- model.matrix(~ 0 + d$stratum)
-        oracle_scale <- sqrt(c(mean(oracle_CAR_moments()$variance), rep(1, ncol(X) - 1L)))
+        oracle_scale <- rep(1, ncol(X))
+        oracle_scale[1L + as.integer(subgroup)] <- sqrt(mean(oracle_CAR_moments()$variance))
         oracle_X <- sweep(X, 2L, oracle_scale, "/")
     } else {
         der <- compute_derived_outcomes(d$time, d$status, d$A)
@@ -97,12 +110,13 @@ fit_logrank_methods <- function(d, ps, methods, stratified) {
     rows <- lapply(seq_along(ps), function(j) {
         cols <- seq_len(ps[j])
         fits <- list(lr = lr)
-        if (test_ols) {
+        if (test_ols && ols_from_package) {
             fits$ols <- fit_robincar_logrank(d$X[, cols, drop = FALSE], d$A, d$time, d$status, stratum)
         }
-        if (test_dof) {
+        if (test_dof || (test_ols && !ols_from_package)) {
             robin <- shared_robin(d$X[, cols, drop = FALSE], d$A, der$O0, der$O1, der, stratum)
-            fits$dof <- robin[c("u_dof", "v_dof")]
+            if (test_dof) fits$dof <- robin[c("u_dof", "v_dof")]
+            if (test_ols && !ols_from_package) fits$ols <- robin[c("u_ols", "v_ols")]
         }
         if ("loo" %in% methods) fits$loo <- loo[j, ]
         if (length(pooled_methods)) {
@@ -133,7 +147,7 @@ compute_trial <- function(trial, g) {
     raw <- if (g$analysis == "cox") {
         fit_cox(d, ps)
     } else {
-        fit_logrank_methods(d, ps, setting_methods(g), g$design == "CAR")
+        fit_logrank_methods(d, ps, setting_methods(g), g$design == "CAR", g$experiment == "subgroup")
     }
     dimnames(raw)[[1L]] <- as.character(dimensions(g))
     raw

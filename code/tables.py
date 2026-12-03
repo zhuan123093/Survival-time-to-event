@@ -1,4 +1,4 @@
-"""Export the six simulation tables at the precision used in the paper."""
+"""Export the simulation tables at the precision used in the paper."""
 
 import argparse
 from pathlib import Path
@@ -17,6 +17,9 @@ def export_tables(results):
     normal = tests.loc[tests.experiment.eq("normal")]
     cre = normal.loc[normal.design.eq("CRE") & normal.n.eq(100)]
     car = normal.loc[normal.design.eq("CAR")]
+    subgroup_cre = tests.loc[tests.experiment.eq("subgroup") & tests.design.eq("CRE")]
+    subgroup_car = tests.loc[tests.experiment.eq("subgroup") & tests.design.eq("CAR")]
+    subgroup_cox = cox.loc[cox.experiment.eq("subgroup")]
     gaussian_cox = cox.loc[cox.experiment.eq("marginal_ph")]
 
     def rejections(rows):
@@ -39,10 +42,14 @@ def export_tables(results):
     for metric in metrics:
         alternative[metric] = alternative[metric].map(lambda x: f"{100*x:.2f}")
     tables = {
-        "main": paired(tests.loc[tests.experiment.eq("subgroup")], cox.loc[cox.experiment.eq("subgroup")]),
+        "main": paired(subgroup_cre.loc[subgroup_cre.ratio.eq("1to1")],
+                       subgroup_cox.loc[subgroup_cox.ratio.eq("1to1")]),
+        "main-2to1": paired(subgroup_cre.loc[subgroup_cre.ratio.eq("2to1")],
+                            subgroup_cox.loc[subgroup_cox.ratio.eq("2to1")]),
         "simulation-cre": rejections(cre),
         "simulation-car": rejections(car),
         "ols-ploo-studentization": alternative,
+        "setting1-stratified": rejections(subgroup_car),
         "cox-hr-p25": intervals(gaussian_cox.loc[gaussian_cox.p.eq(25)]),
         "balanced-cre-preview": paired(cre.loc[cre.ratio.eq("1to1")],
                                        gaussian_cox.loc[gaussian_cox.ratio.eq("1to1") & gaussian_cox.n.eq(100)]),

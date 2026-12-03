@@ -1,4 +1,4 @@
-"""Generate the six simulation figures and their plotting data."""
+"""Generate the simulation figures and their plotting data."""
 
 import argparse
 from pathlib import Path
@@ -8,6 +8,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from matplotlib.ticker import PercentFormatter
 
 ROOT = Path(__file__).resolve().parents[1]
 COLORS = {"lr": "#0072B2", "ols": "#D55E00", "dof": "#009E73", "loo": "#CC79A7",
@@ -111,6 +112,30 @@ def cox_figure(data, output, plot_data):
     pd.DataFrame(records).to_csv(plot_data / f"{name}.csv", index=False)
 
 
+def survival_figure(source, output, plot_data):
+    name = "counterfactual_survival_n50000"
+    curves = pd.read_csv(source)
+    fig, ax = plt.subplots(figsize=(7.6, 3.75), layout="constrained")
+    ax.set_title(r"Counterfactual survival under $H_0$ ($n=50{,}000$)", loc="left")
+    ax.step(curves.time, curves.all_control_survival, where="post", lw=1.9,
+            color="#0072B2", label="All assigned to control")
+    ax.step(curves.time, curves.all_treatment_survival, where="post", lw=1.9,
+            color="#D55E00", linestyle="--", label="All assigned to treatment")
+    ax.set(xlabel="Time since enrollment", ylabel="Survival probability",
+           xlim=(0, 60), ylim=(0, 1.02))
+    ax.yaxis.set_major_formatter(PercentFormatter(xmax=1))
+    ax.legend(frameon=False, loc="upper right")
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.grid(axis="y", color="#DDDFE3", linewidth=0.7)
+    ax.set_axisbelow(True)
+    fig.savefig(output / f"{name}.pdf")
+    fig.savefig(output / f"{name}.png", dpi=180)
+    plt.close(fig)
+    destination = plot_data / source.name
+    if source.resolve() != destination.resolve():
+        destination.write_bytes(source.read_bytes())
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--results", type=Path, default=ROOT / "results")
@@ -124,3 +149,6 @@ if __name__ == "__main__":
                          "ps.fonttype": 42})
     logrank_figures(pd.read_csv(args.results / "summary.csv"), output, plot_data)
     cox_figure(pd.read_csv(args.results / "cox_summary.csv"), output, plot_data)
+    curves = args.results / "plot_data/counterfactual_survival_n50000.csv"
+    if curves.exists():
+        survival_figure(curves, output, plot_data)

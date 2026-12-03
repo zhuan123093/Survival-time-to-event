@@ -23,15 +23,18 @@ logrank_summary <- function(raw, p, method, n) {
                rejects, rate = rejects / sum(valid))
 }
 
-interval_summary <- function(raw, p, method, truth) {
+interval_summary <- function(raw, p, method, truth, length_limit) {
     theta <- raw[, p, method, "theta"]
     se <- raw[, p, method, "se"]
     valid <- is.finite(theta) & is.finite(se) & se > 0
     lower <- theta[valid] - critical * se[valid]
     upper <- theta[valid] + critical * se[valid]
-    covered <- sum(lower <= truth & truth <= upper)
-    data.frame(valid = sum(valid), invalid = length(theta) - sum(valid),
-               covered, coverage = covered / sum(valid), expected_length = mean(exp(upper) - exp(lower)))
+    width <- exp(upper) - exp(lower)
+    kept <- is.finite(width) & width <= length_limit
+    covered <- sum(lower[kept] <= truth & truth <= upper[kept])
+    data.frame(valid = sum(kept), invalid = length(theta) - sum(kept),
+               undefined = sum(!valid), excluded_wide = sum(!kept),
+               covered, coverage = covered / sum(kept), expected_length = mean(width[kept]))
 }
 
 rejections <- intervals <- studentization <- list()
@@ -49,7 +52,8 @@ for (i in seq_len(nrow(groups))) {
             if (g$analysis == "logrank") {
                 rejections[[length(rejections) + 1L]] <- cbind(key, logrank_summary(raw, p, method, g$n))
             } else {
-                intervals[[length(intervals) + 1L]] <- cbind(key, interval_summary(raw, p, method, g$logHR))
+                intervals[[length(intervals) + 1L]] <- cbind(
+                    key, interval_summary(raw, p, method, g$logHR, g$interval_length_limit))
             }
         }
         if (g$analysis == "logrank" && g$design == "CRE" &&
